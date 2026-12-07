@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Book } from './books/book.entity';
+import { Member } from './members/member.entity';
+import { Loan } from './loans/loan.entity';
 
 @Module({
   imports: [
@@ -15,7 +18,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         password: config.get<string>('DB_PASSWORD'),
         database: config.get<string>('DB_NAME', 'biblio'),
         charset: 'utf8mb4',
-        entities: [],
+        entities: [Book, Member, Loan],
         synchronize: false,
       }),
     }),
