@@ -14,7 +14,6 @@ export class LoansService {
 
   borrow(dto: CreateLoanDto): Promise<Loan> {
     return this.dataSource.transaction(async (manager) => {
-      // Verrous pessimistes : deux emprunts simultanés ne peuvent pas prendre le dernier exemplaire
       const member = await manager.findOne(Member, {
         where: { id: dto.memberId },
         lock: { mode: 'pessimistic_write' },
@@ -48,16 +47,37 @@ export class LoansService {
       }
 
       const borrowedAt = new Date();
-      book.availableCopies -= 1; // RM6 : un exemplaire de moins
+      book.availableCopies -= 1; // RM6
       await manager.save(book);
 
       const loan = manager.create(Loan, {
         book,
         member,
         borrowedAt,
-        dueDate: addDays(borrowedAt, DUE_DAYS), // RM5 : aujourd'hui + 14 jours
+        dueDate: addDays(borrowedAt, DUE_DAYS), // RM5
         penalty: 0,
       });
+      return manager.save(loan);
+    });
+  }
+
+  returnLoan(id: number): Promise<Loan> {
+    return this.dataSource.transaction(async (manager) => {
+      const loan = await manager.findOne(Loan, {
+        where: { id },
+        relations: { book: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!loan) throw new NotFoundException(`Emprunt ${id} introuvable`);
+      if (loan.returnedAt) throw new ConflictException('Cet emprunt est déjà rendu'); // RM7
+
+      const book = await manager.findOne(Book, {
+        where: { id: loan.book.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      loan.returnedAt = new Date();
+      book.availableCopies += 1; // RM6 : un exemplaire de plus
+      await manager.save(book);
       return manager.save(loan);
     });
   }
