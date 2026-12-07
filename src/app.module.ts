@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BooksModule } from './books/books.module';
 import { Book } from './books/book.entity';
 import { Member } from './members/member.entity';
 import { Loan } from './loans/loan.entity';
@@ -22,6 +23,7 @@ import { Loan } from './loans/loan.entity';
         synchronize: false,
       }),
     }),
+    BooksModule,
   ],
 })
 export class AppModule {}
