@@ -5,6 +5,7 @@ import { Member, MemberStatus } from '../members/member.entity';
 import { addDays, DUE_DAYS } from '../common/date.util';
 import { CreateLoanDto } from './dto/create-loan.dto';
 import { Loan } from './loan.entity';
+import { computeLateDays, computePenalty, SUSPENSION_THRESHOLD_DAYS } from './penalty';
 
 const MAX_ACTIVE_LOANS = 3;
 
@@ -65,7 +66,7 @@ export class LoansService {
     return this.dataSource.transaction(async (manager) => {
       const loan = await manager.findOne(Loan, {
         where: { id },
-        relations: { book: true },
+        relations: { book: true, member: true },
         lock: { mode: 'pessimistic_write' },
       });
       if (!loan) throw new NotFoundException(`Emprunt ${id} introuvable`);
@@ -75,9 +76,19 @@ export class LoansService {
         where: { id: loan.book.id },
         lock: { mode: 'pessimistic_write' },
       });
-      loan.returnedAt = new Date();
-      book.availableCopies += 1; // RM6 : un exemplaire de plus
+
+      const returnedAt = new Date();
+      const lateDays = computeLateDays(loan.dueDate, returnedAt);
+      loan.returnedAt = returnedAt;
+      loan.penalty = computePenalty(lateDays); // RM8
+
+      book.availableCopies += 1; // RM6
       await manager.save(book);
+
+      if (lateDays > SUSPENSION_THRESHOLD_DAYS) {
+        loan.member.status = MemberStatus.SUSPENDED; // RM9
+        await manager.save(loan.member);
+      }
       return manager.save(loan);
     });
   }
